@@ -1,0 +1,12 @@
+apiVersion: v2
+name: otel-collector-dynat
+description: Install linkerd, kyverno, otel on every spoke cluster
+type: application
+version: 0.1.0
+appVersion: "1.16.0"
+
+dependencies:
+  - name: opentelemetry-collector
+    version: "0.138.0"
+    repository: "https://open-telemetry.github.io/opentelemetry-helm-charts"
+    alias: otel-agent

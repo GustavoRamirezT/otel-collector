@@ -1,0 +1,73 @@
+otel-agent:
+  mode: deployment
+  enabled: true
+  image:
+    repository: ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-k8s
+    tag: "0.138.0"
+
+  ports:
+    otlp:
+      enabled: true
+      servicePort: 4317
+      containerPort: 4317
+    otlp-http:
+      enabled: true
+      servicePort: 4318
+      containerPort: 4318
+
+  alternateConfig:
+    extensions:
+      health_check: 
+        endpoint: "0.0.0.0:13133"
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+          http:
+      hostmetrics:
+        scrapers:
+          cpu:
+          memory:
+          disk:
+          filesystem:
+          network:
+          load:
+    exporters:
+      otlp/dynatrace:
+        endpoint: "https://<YOUR_ENVIRONMENT_ID>.live.dynatrace.com/api/v2/otlp"
+        headers:
+          Authorization: "Api-Token <YOUR_DYNATRACE_API_TOKEN>"
+      debug:
+        verbosity: detailed
+    processors:
+      batch: {}
+      memory_limiter:
+        check_interval: 5s 
+        limit_mib: 1500 
+        spike_limit_mib: 25
+      resourcedetection:
+        detectors: [system]
+    service:
+      extensions: [health_check]
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch, resourcedetection]
+          exporters: [debug, otlp/dynatrace]
+        metrics:
+          receivers: [otlp, hostmetrics]
+          processors: [memory_limiter, batch, resourcedetection]
+          exporters: [debug, otlp/dynatrace]
+        
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [debug, otlp/dynatrace]
+  
+  serviceMonitor:
+    enabled: false
+  
+  service:
+    type: LoadBalancer
+  # ingress:
+  #   enabled: true

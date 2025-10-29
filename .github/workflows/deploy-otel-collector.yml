@@ -1,0 +1,67 @@
+name: Deploy OpenTelemetry Collector
+
+on:
+  push:
+    branches:
+      - develop
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  provisionar-eks:
+    runs-on: ubuntu-latest
+    env:
+        AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create EKS
+        uses: tavito/repo-eks-workflow/.github/workflows/create-eks.yml@main
+        with:
+          cluster-name: ${{ env.EKS_CLUSTER_NAME }}
+          aws-region: ${{ env.AWS_REGION }}
+          
+  deploy-chart:
+    runs-on: ubuntu-latest
+    
+    env:
+        AWS_REGION: ${{ vars.AWS_REGION }}
+        IAM_ROLE_ARN: ${{ secrets.AWS_IAM_ROLE_ARN }}
+        DT_ENDPOINT: ${{ vars.DT_ENV_ID }}
+        DT_API_TOKEN: ${{ secrets.DYNATRACE_API_TOKEN }}      
+        RELEASE_NAME: ${{ vars.RELEASE_NAME }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: setting OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.IAM_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: GET Kubeconfig
+        uses: aws-actions/amazon-eks-kubeconfig@v3
+        with:
+          cluster-name: ${{ env.EKS_CLUSTER_NAME }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Installing Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: '3.19.0'
+
+      - name: Download dependencies
+        run: |
+          helm dependency build ./otel-collector-dynatrace
+
+      - name: Deploying otel-collector-dynatrace
+        run: |
+          helm upgrade --install otel-dynatrace-collector ./otel-collector-dynatrace \
+            --namespace ${{ env.RELEASE_NAME }} \
+            --create-namespace \
+            --set "dynatrace.headers.Authorization=${{ secrets.DYNATRACE_TOKEN }}" \
+            --set "dynatrace.endpoint=${{ secrets.DYNATRACE_ENDPOINT_URL }}"
